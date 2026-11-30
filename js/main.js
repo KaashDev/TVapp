@@ -7,9 +7,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var PLAYLISTS_KEY = 'iptv_playlists';
     var ACTIVE_PLAYLISTS_KEY = 'iptv_active_playlist_id';
     var FAVORITES_KEY = 'iptv_favorites';
+    var INSTALL_ID_KEY = 'iptv_install_id';
     var OVERLAY_HIDE_MS = 5000;
     var TOAST_MS = 3000;
     var FETCH_TIMEOUT_MS = 15000;
+
+    // Anonymous install count (see reportInstall). The publishable key is
+    // meant to ship in client code; it can only call record_open().
+    var STATS_URL = 'https://kmcvbeiaaopvuyuaofuk.supabase.co';
+    var STATS_KEY = 'sb_publishable_WZYWJe4hBXqD80BMH0Y9RQ_cMgr-sGO';
 
     // Bundled locally (playlists/index.country.m3u) rather than fetched from
     // iptv-org.github.io at runtime — the channel list then works even when
@@ -1273,6 +1279,43 @@ document.addEventListener('DOMContentLoaded', function () {
     window.addEventListener('pagehide', stopAllPlayback);
 
     // ==========================================================================
+    // Anonymous install count — one ping per launch with a random per-TV id
+    // (no personal data). The Supabase table isn't readable with this key;
+    // the only thing it can do is call record_open(). Failures are ignored.
+    // ==========================================================================
+    function getInstallId() {
+        var id = null;
+        try { id = localStorage.getItem(INSTALL_ID_KEY); } catch (e) { id = null; }
+        if (!id) {
+            id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0;
+                return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+            });
+            try { localStorage.setItem(INSTALL_ID_KEY, id); } catch (e) { /* non-fatal */ }
+        }
+        return id;
+    }
+
+    function reportInstall() {
+        var appVersion = null;
+        var tizenVersion = null;
+        try { appVersion = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* not on Tizen */ }
+        try { tizenVersion = tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version'); } catch (e) { /* not on Tizen */ }
+
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', STATS_URL + '/rest/v1/rpc/record_open', true);
+            xhr.setRequestHeader('apikey', STATS_KEY);
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.send(JSON.stringify({
+                p_install_id: getInstallId(),
+                p_app_version: appVersion,
+                p_tizen_version: tizenVersion
+            }));
+        } catch (e) { /* non-fatal */ }
+    }
+
+    // ==========================================================================
     // Boot
     // ==========================================================================
     buildKeyboard();
@@ -1282,4 +1325,5 @@ document.addEventListener('DOMContentLoaded', function () {
     refreshActiveChannels({ screen: 'screen-grid' });
 
     Focus.setZone('iconRail', 0, 0);
+    reportInstall();
 });
