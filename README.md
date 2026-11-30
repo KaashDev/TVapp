@@ -66,6 +66,10 @@ Alternatively, sideload the pre-built `TVapp.wgt` in this repo directly without 
 
 Only the app shell and the bundled default playlist are guaranteed to work fully offline. Any playlist fetched from an external URL (including the IPTV-ORG "open channels" quick-add) requires network access from the TV/emulator; loads that hang are aborted after 15 seconds with an error toast rather than blocking the UI indefinitely.
 
+## Anonymous usage count
+
+So the developer can see roughly how many TVs use the app, it sends one small request each time it starts. The request contains only a random ID generated on first launch, the app version and the Tizen version. It contains no account details, playlists, channels or viewing history. If the request fails, the app carries on as normal.
+
 ## Support
 
 The app includes an in-app Donate screen (Stripe-hosted, adjustable amount) for anyone who'd like to support development.
