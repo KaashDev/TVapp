@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var PLAYLISTS_KEY = 'iptv_playlists';
     var ACTIVE_PLAYLISTS_KEY = 'iptv_active_playlist_id';
     var FAVORITES_KEY = 'iptv_favorites';
+    var PLAYBACK_ENGINE_KEY = 'iptv_playback_engine';
     var OVERLAY_HIDE_MS = 5000;
     var TOAST_MS = 3000;
     var FETCH_TIMEOUT_MS = 15000;
@@ -49,6 +50,7 @@ document.addEventListener('DOMContentLoaded', function () {
         zapContext: 'category',  // 'category' | 'favorites'
         zapList: [],
         hls: null,
+        playbackEngine: 'auto',  // 'auto' (AVPlay when available) | 'web' (hls.js / <video>)
         playbackMode: null,
         playbackToken: 0,
         overlayTimeoutId: null,
@@ -260,6 +262,7 @@ document.addEventListener('DOMContentLoaded', function () {
             Focus.setZone('iconRail', 2, 0);
         } else if (id === 'screen-settings') {
             renderPlaylistList();
+            renderPlaybackSettings();
             Focus.setZone('playlistList', 0, 0);
         }
     }
@@ -821,12 +824,58 @@ document.addEventListener('DOMContentLoaded', function () {
             var rows = Array.prototype.map.call(wrappers, function (w) {
                 return Array.prototype.slice.call(w.querySelectorAll('button'));
             });
-            var otherRows = document.querySelectorAll('.playlist-row.add-row');
+            var otherRows = document.querySelectorAll('.playlist-row.add-row, .playlist-row.setting-row');
             Array.prototype.forEach.call(otherRows, function (btn) { rows.push([btn]); });
             return rows;
         }
     };
     leftEdgeToRail('playlistList');
+
+    // ==========================================================================
+    // Settings screen — playback engine. Auto picks AVPlay only on older
+    // Tizen (see useAvPlay); the other two force one engine for TVs where
+    // the automatic choice is wrong.
+    // ==========================================================================
+    var PLAYBACK_ENGINES = ['auto', 'avplay', 'web'];
+    var PLAYBACK_ENGINE_LABELS = { auto: 'Auto', avplay: 'Samsung AVPlay', web: 'Web player' };
+
+    function loadPlaybackEngine() {
+        var stored = null;
+        try { stored = localStorage.getItem(PLAYBACK_ENGINE_KEY); } catch (e) { stored = null; }
+        state.playbackEngine = PLAYBACK_ENGINE_LABELS.hasOwnProperty(stored) ? stored : 'auto';
+    }
+
+    function savePlaybackEngine() {
+        try { localStorage.setItem(PLAYBACK_ENGINE_KEY, state.playbackEngine); } catch (e) { /* non-fatal */ }
+    }
+
+    function renderPlaybackSettings() {
+        var container = document.getElementById('playbackSettings');
+        container.innerHTML = '';
+
+        var row = document.createElement('button');
+        row.className = 'playlist-row setting-row';
+        row.tabIndex = -1;
+
+        var name = document.createElement('div');
+        name.className = 'playlist-name playlist-row-text';
+        name.textContent = 'Engine';
+
+        var value = document.createElement('span');
+        value.className = 'setting-value';
+        value.textContent = PLAYBACK_ENGINE_LABELS[state.playbackEngine];
+
+        row.appendChild(name);
+        row.appendChild(value);
+        row.addEventListener('click', function () {
+            var next = (PLAYBACK_ENGINES.indexOf(state.playbackEngine) + 1) % PLAYBACK_ENGINES.length;
+            state.playbackEngine = PLAYBACK_ENGINES[next];
+            savePlaybackEngine();
+            value.textContent = PLAYBACK_ENGINE_LABELS[state.playbackEngine];
+            showToast('Playback engine: ' + PLAYBACK_ENGINE_LABELS[state.playbackEngine]);
+        });
+        container.appendChild(row);
+    }
 
     function toggleActivePlaylist(pl) {
         var idx = state.activePlaylistIds.indexOf(pl.id);
@@ -994,11 +1043,49 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function canUseAvPlay() {
-        return !!(window.webapis && webapis.avplay && document.getElementById('avPlayer'));
+        return !!(window.webapis && webapis.avplay);
+    }
+
+    function tizenPlatformVersion() {
+        try {
+            return parseFloat(tizen.systeminfo.getCapability('http://tizen.org/feature/platform.version')) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // hls.js / <video> is the default — it's what works on current TVs and
+    // the emulator. AVPlay is only picked automatically on Tizen older than
+    // 7.0, where MSE is too unreliable for live HLS.
+    function useAvPlay() {
+        if (state.playbackEngine === 'web' || !canUseAvPlay()) return false;
+        if (state.playbackEngine === 'avplay') return true;
+        // The Tizen Studio TV Simulator reports platform.version 5.0 but only
+        // mocks AVPlay; it's detectable because it runs the app in an iframe.
+        if (window.self !== window.top) return false;
+        var version = tizenPlatformVersion();
+        return version !== null && version < 7;
+    }
+
+    // The AVPlay <object> is created only while AVPlay is in use: where the
+    // video plane isn't rendered (e.g. the emulator) it paints as an opaque
+    // black box over the <video> element.
+    function ensureAvPlayerObject() {
+        if (document.getElementById('avPlayer')) return;
+        var obj = document.createElement('object');
+        obj.id = 'avPlayer';
+        obj.setAttribute('type', 'application/avplayer');
+        obj.tabIndex = -1;
+        videoPlayer.parentNode.insertBefore(obj, videoPlayer);
+    }
+
+    function removeAvPlayerObject() {
+        var obj = document.getElementById('avPlayer');
+        if (obj) obj.parentNode.removeChild(obj);
     }
 
     function stopAvPlay() {
-        if (window.webapis && webapis.avplay) {
+        if (canUseAvPlay() && document.getElementById('avPlayer')) {
             try { webapis.avplay.stop(); } catch (e) {}
             try { webapis.avplay.close(); } catch (e) {}
         }
@@ -1024,6 +1111,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function startWebPlayback(ch, token) {
         stopWebPlayback();
         document.documentElement.classList.remove('avplay-active');
+        removeAvPlayerObject();
         videoPlayer.style.display = 'block';
         videoPlayer.style.opacity = '1';
 
@@ -1086,6 +1174,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function startAvPlay(ch, token) {
         stopAvPlay();
+        ensureAvPlayerObject();
         videoPlayer.style.display = 'none';
         videoPlayer.style.opacity = '0';
         state.playbackMode = 'avplay';
@@ -1152,7 +1241,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (logoEl) logoEl.style.backgroundImage = ch.logo ? ('url(' + JSON.stringify(ch.logo) + ')') : '';
         updateFavoriteButton();
 
-        if (canUseAvPlay()) {
+        if (useAvPlay()) {
             startAvPlay(ch, token);
         } else {
             state.playbackMode = 'web';
@@ -1278,6 +1367,7 @@ document.addEventListener('DOMContentLoaded', function () {
     buildKeyboard();
     loadFavorites();
     loadPlaylistsFromStorage();
+    loadPlaybackEngine();
 
     refreshActiveChannels({ screen: 'screen-grid' });
 

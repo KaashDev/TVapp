@@ -507,6 +507,17 @@ button {
 	justify-content: center;
 }
 
+.settings-section-title {
+	margin-top: 56px;
+}
+
+.setting-value {
+	flex-shrink: 0;
+	margin-left: 24px;
+	font-size: 20px;
+	color: #6c9fff;
+}
+
 .playlist-action-btn {
 	flex-shrink: 0;
 	width: 100px;

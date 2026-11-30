@@ -81,6 +81,12 @@
 					deactivate it &mdash; multiple can be active at once. Use the
 					buttons next to it to edit or delete.</p>
 				<div class="playlist-list" id="playlistList"></div>
+
+				<h1 class="page-title settings-section-title">Playback</h1>
+				<p class="settings-hint">Auto uses the web player, and Samsung
+					AVPlay on older TVs (Tizen 6 and below). If channels won't play
+					or show sound with no picture, try the other engine.</p>
+				<div class="playlist-list" id="playbackSettings"></div>
 			</section>
 
 			<!-- ===================== Support / Donate Screen ===================== -->
@@ -119,7 +125,6 @@
 
 			<!-- ===================== Player Screen ===================== -->
 			<section id="screen-player" class="screen">
-				<object id="avPlayer" type="application/avplayer" tabindex="-1"></object>
 				<video id="videoPlayer" playsinline></video>
 				<div class="player-overlay" id="playerOverlay">
 					<div class="now-playing">
